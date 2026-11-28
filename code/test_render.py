@@ -70,3 +70,12 @@ def test_main_accepts_missing_content():
 
     out = asyncio.run(render_main(Args()))
     assert "缺失项说明" in out["report_md"]
+
+
+def test_no_comment_omits_section():
+    """没有评语时整节省略，不输出「未生成评语」这种像故障的占位。"""
+    report = render(SCORES_JSON, "")
+    assert "评语" not in report
+    assert "未生成评语" not in report
+    # 其余内容照常
+    assert "简历初筛评估报告" in report
