@@ -16,7 +16,8 @@
 开始 → 文档解析 → 简历事实抽取 ┐
                     JD 要求抽取 ┴→ 代码算分 → 评语生成 → 报告渲染 → 结束
 
-![workflow](docs/images/workflow.png)
+![Uploading image.png…]()
+
 
 ## 三个关键设计
 
