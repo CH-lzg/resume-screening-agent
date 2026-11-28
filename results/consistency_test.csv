@@ -1,0 +1,11 @@
+run_id,version,resume_sample,model,total,elapsed_sec,note
+R01,v1,同一份简历,single_agent,60,-,初版单 Agent 自主规划
+R02,v1,同一份简历,single_agent,35,-,
+R03,v1,同一份简历,single_agent,50,-,
+R04,v1,同一份简历,single_agent,45,-,
+R05,v1,同一份简历,single_agent,55,-,
+R06,v1,同一份简历,single_agent,45,-,
+R07,v1,同一份简历,single_agent,45,-,
+R08,v1,同一份简历,single_agent,50,-,
+R09,v1,同一份简历,single_agent,50,-,
+R10,v1,同一份简历,single_agent,45,-,极差 25 分，判定不可用
