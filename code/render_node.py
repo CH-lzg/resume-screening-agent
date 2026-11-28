@@ -149,7 +149,7 @@ async def main(args):
     return {"report_md": report}
 
 
-if __name__ == "__&#8203;main__":
+if __name__ == "__main__":
     demo_scores = {
         "total": 60.0,
         "max": 100.0,

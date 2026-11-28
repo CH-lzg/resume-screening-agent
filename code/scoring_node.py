@@ -85,10 +85,24 @@ def _is_negated(text, start, end):
 
     解决的问题：简历写「实习经历：无」，关键词「实习」命中，
     系统反而给满分。这是关键词匹配最典型的失效方式。
+
+    窗口必须限制在同一行内。简历常见的排版是：
+
+        实习经历：无
+        熟悉 RAG 与向量库基础
+
+    「实习」在第 1 行被正确判为否定，但「rag」在第 2 行、位置约 10，
+    向前 12 个字符会退到第 1 行，把那个「无」算到 RAG 头上，
+    于是一个写明「熟悉 RAG」的候选人被判成「明确不具备 RAG」。
+    修好了漏判，又引入误判——所以按行截断。
     """
     left = max(0, start - NEG_WINDOW)
     right = min(len(text), end + NEG_WINDOW)
-    segment = text[left:right]
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    if line_end == -1:
+        line_end = len(text)
+    segment = text[max(left, line_start):min(right, line_end)]
     return any(word in segment for word in NEG_WORDS)
 
 
