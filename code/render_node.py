@@ -151,7 +151,10 @@ async def main(args):
     # 评语节点在不同画布上可能叫 comment，也可能直接叫 missing_content
     comment = params.get("comment") or params.get("missing_content")
     report = render(params.get("scores_json"), comment)
-    return {"report_md": report}
+    # 输出变量名由画布上的声明决定，改不了代码就得跟着画布走。
+    # 有的画布是 report_md，有的沿用了早期拼写 report_markown。
+    # 两个键都返回，画布取哪个都能拿到正文，不至于因为差一个字母输出空报告。
+    return {"report_md": report, "report_markown": report}
 
 
 if __name__ == "__main__":
