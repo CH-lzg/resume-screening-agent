@@ -136,9 +136,12 @@ def render(scores_json, comment):
     parts.append("## 三、加分项明细\n")
     parts.append(_items_table(bonus_items, "未设置加分项。"))
 
-    parts.append("## 四、评语\n")
+    # 评语章节按需输出。画布上没有接评语节点时，硬塞一句「未生成评语」
+    # 反而像出了故障——不如整节省略，报告本身已经是完整的。
     body = _to_text(comment).strip()
-    parts.append((body if body else ">未生成评语。") + "\n")
+    if body:
+        parts.append("## 四、评语\n")
+        parts.append(body + "\n")
 
     return "\n".join(parts).strip()
 
