@@ -1,0 +1,48 @@
+{
+  "role": "AI 应用开发工程师",
+  "threshold": 60,
+  "total_score": 100,
+  "hard_requirements": [
+    { "item": "本科及以上", "type": "学历" },
+    { "item": "2027", "type": "毕业年份" }
+  ],
+  "capabilities": [
+    {
+      "name": "大模型 / Agent 应用开发",
+      "weight": 30,
+      "keywords": ["大模型", "LLM", "Agent", "智能体", "Prompt", "提示词"]
+    },
+    {
+      "name": "后端开发与接口设计",
+      "weight": 25,
+      "keywords": ["FastAPI", "Flask", "Django", "Spring", "接口", "API", "后端"]
+    },
+    {
+      "name": "数据库与数据结构",
+      "weight": 15,
+      "keywords": ["MySQL", "SQLite", "PostgreSQL", "数据库", "SQL", "Redis"]
+    },
+    {
+      "name": "RAG / 知识库落地",
+      "weight": 10,
+      "keywords": ["RAG", "知识库", "向量库", "检索", "embedding"]
+    }
+  ],
+  "bonus": [
+    {
+      "name": "AI 项目实习或交付经历",
+      "weight": 10,
+      "keywords": ["实习", "项目交付"]
+    },
+    {
+      "name": "工程化习惯",
+      "weight": 6,
+      "keywords": ["Git", "pytest", "单元测试", "Docker", "CI"]
+    },
+    {
+      "name": "相关证书或竞赛",
+      "weight": 4,
+      "keywords": ["证书", "认证", "竞赛"]
+    }
+  ]
+}
