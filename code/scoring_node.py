@@ -69,6 +69,65 @@ def _regex_fallback(text):
     return {"capabilities": items}
 
 
+# LLM 输出的键名不受控：同一份提示词，这次返回 capabilities，下次可能返回「核心能力」，
+# 单项里也可能写成 item / keyword / score。必须归一化到同一套字段再算，
+# 否则键名一漂移，取到的是空列表，整份简历直接判 0 分——而且不会报任何错。
+_KEY_ALIASES = {
+    "capabilities": ("capabilities", "capability", "核心能力", "能力项", "技能项"),
+    "bonus": ("bonus", "bonus_items", "加分项", "加分"),
+    "hard_requirements": ("hard_requirements", "hard", "硬性要求", "硬性门槛", "门槛"),
+    "threshold": ("threshold", "pass_score", "阈值", "及格线", "通过分"),
+}
+_ITEM_NAME_KEYS = ("name", "item", "title", "名称", "能力", "维度")
+_ITEM_WEIGHT_KEYS = ("weight", "score", "分值", "权重", "占比")
+_ITEM_KEYWORD_KEYS = ("keywords", "keyword", "关键词", "匹配词")
+
+
+def _first(item, keys):
+    """从单项里按候选键名取第一个非空值。"""
+    if not isinstance(item, dict):
+        return None
+    for key in keys:
+        value = item.get(key)
+        if value not in (None, "", [], {}):
+            return value
+    return None
+
+
+def _get(mapping, key, default=None):
+    """按别名表取顶层字段，取到第一个非空即返回。"""
+    if not isinstance(mapping, dict):
+        return default
+    for name in _KEY_ALIASES.get(key, (key,)):
+        value = mapping.get(name)
+        if value not in (None, "", [], {}):
+            return value
+    return default
+
+
+def _norm_item(item):
+    """把单项归一化成 {name, weight, keywords}。"""
+    if not isinstance(item, dict):
+        return {"name": _to_text(item).strip(), "weight": None, "keywords": []}
+    keywords = _first(item, _ITEM_KEYWORD_KEYS) or []
+    if isinstance(keywords, str):
+        keywords = [k.strip() for k in re.split(r"[,，、;；/]", keywords) if k.strip()]
+    return {
+        "name": str(_first(item, _ITEM_NAME_KEYS) or "").strip(),
+        "weight": _first(item, _ITEM_WEIGHT_KEYS),
+        "keywords": [str(k).strip() for k in keywords if str(k).strip()],
+    }
+
+
+def _norm_items(items):
+    """列表可能被模型写成 {"1": {...}} 这种对象，一并展开。"""
+    if isinstance(items, dict):
+        items = list(items.values())
+    if not isinstance(items, list):
+        return []
+    return [_norm_item(item) for item in items]
+
+
 def _weight_of(item):
     """取权重，取不到时用 DEFAULT_WEIGHT 兜底。"""
     try:
@@ -161,16 +220,25 @@ def _score(items, corpus, pool):
 
 def _check_hard(requirements, corpus):
     """硬性门槛只做提示，不做淘汰——学历等条件需要人工确认。"""
+    if isinstance(requirements, dict):
+        requirements = list(requirements.values())
     lowered = corpus.lower()
     results = []
     for req in requirements or []:
-        item = str(req.get("item") or "").strip()
+        # 门槛项可能是纯字符串，也可能叫 item 或 name
+        if isinstance(req, str):
+            item, kind = req.strip(), ""
+        elif isinstance(req, dict):
+            item = str(_first(req, _ITEM_NAME_KEYS + ("item",)) or "").strip()
+            kind = str(req.get("type") or req.get("类型") or "").strip()
+        else:
+            continue
         if not item:
             continue
         hit = item.lower() in lowered
         results.append({
             "item": item,
-            "type": req.get("type") or "",
+            "type": kind,
             "state": "pass" if hit else "unknown",
             "evidence": "原文命中" if hit else "原文未出现，需人工核对",
         })
@@ -188,8 +256,8 @@ def score(resume_text, jd_struct, score_card=None):
     if card:
         struct = card  # 用户显式传入的评分卡优先级最高
 
-    capabilities = struct.get("capabilities") or []
-    bonus = struct.get("bonus") or []
+    capabilities = _norm_items(_get(struct, "capabilities"))
+    bonus = _norm_items(_get(struct, "bonus"))
 
     cap_score, cap_detail = _score(capabilities, corpus, CAPABILITY_POOL)
     bonus_score, bonus_detail = _score(bonus, corpus, BONUS_POOL)
@@ -201,7 +269,7 @@ def score(resume_text, jd_struct, score_card=None):
 
     total = round(cap_score + bonus_score, 1)
     try:
-        threshold = float(struct.get("threshold") or 60)
+        threshold = float(_get(struct, "threshold") or 60)
     except (TypeError, ValueError):
         threshold = 60.0
 
@@ -212,7 +280,7 @@ def score(resume_text, jd_struct, score_card=None):
         "passed": total >= threshold,
         "capability_subtotal": cap_score,
         "bonus_subtotal": bonus_score,
-        "hard_check": _check_hard(struct.get("hard_requirements"), corpus),
+        "hard_check": _check_hard(_get(struct, "hard_requirements"), corpus),
         "items": cap_detail + bonus_detail,
         "debug": {
             "capability_count": len(capabilities),
@@ -239,7 +307,7 @@ def _pick(params, *names):
 async def main(args):
     params = getattr(args, "params", {}) or {}
     result = score(
-        resume_text=_pick(params, "resume_text", "resume_raw_text", "output"),
+        resume_text=_pick(params, "resume_text", "resume_raw_text", "output", "input"),
         jd_struct=_pick(params, "jd_struct"),
         score_card=_pick(params, "score_card"),
     )
