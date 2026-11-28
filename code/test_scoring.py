@@ -163,3 +163,73 @@ def test_main_runs_with_alternate_names():
     out = asyncio.run(scoring_main(Args()))
     data = json.loads(out["scores_json"])
     assert data["total"] > 0
+
+
+# ---------- LLM 输出键名漂移 ----------
+# 下面这份结构是扣子「JD解析器」的真实返回，不是假想：
+# 它把 capabilities 写成「核心能力」、name 写成 item、keywords 写成 keyword、weight 写成 score。
+# 代码节点若只认英文键名，取到空列表后整份简历判 0 分且不报错，所以必须归一化。
+
+LLM_JD = {
+    "核心能力": [
+        {"item": "RAG", "keyword": ["rag", "向量库"], "score": 30},
+        {"item": "API", "keyword": ["api", "接口"], "score": 25},
+    ],
+    "加分项": [
+        {"item": "实习", "keyword": ["实习"], "score": 10},
+    ],
+}
+
+SAME_JD_EN = {
+    "threshold": 60,
+    "capabilities": [
+        {"name": "RAG", "weight": 30, "keywords": ["rag", "向量库"]},
+        {"name": "API", "weight": 25, "keywords": ["api", "接口"]},
+    ],
+    "bonus": [
+        {"name": "实习", "weight": 10, "keywords": ["实习"]},
+    ],
+}
+
+
+def test_chinese_keys_from_llm_are_scored():
+    """中文键名必须能算出分，而不是因为取不到列表判 0。"""
+    data = score(RESUME, json.dumps(LLM_JD, ensure_ascii=False))
+    assert data["debug"]["capability_count"] == 2
+    assert data["debug"]["bonus_count"] == 1
+    assert data["total"] > 0
+
+
+def test_chinese_and_english_keys_give_same_score():
+    """同一份语义，中英键名必须得到完全相同的分数。"""
+    zh = score(RESUME, json.dumps(LLM_JD, ensure_ascii=False))
+    en = score(RESUME, json.dumps(SAME_JD_EN, ensure_ascii=False))
+    assert zh["total"] == en["total"]
+    assert [i["state"] for i in zh["items"]] == [i["state"] for i in en["items"]]
+
+
+def test_keyword_as_plain_string():
+    """模型有时把 keyword 写成一串逗号分隔的文本，要能切开。"""
+    struct = {"核心能力": [{"item": "RAG", "keyword": "rag, 向量库", "score": 30}]}
+    data = score(RESUME, json.dumps(struct, ensure_ascii=False))
+    assert data["items"][0]["state"] == "matched"
+
+
+def test_chinese_threshold_and_hard_requirements():
+    """threshold / hard_requirements 也要认中文键名。"""
+    struct = {
+        "阈值": 70,
+        "硬性要求": [{"item": "本科", "type": "学历"}],
+        "核心能力": [{"item": "RAG", "keyword": ["rag"], "score": 30}],
+    }
+    data = score(RESUME, json.dumps(struct, ensure_ascii=False))
+    assert data["threshold"] == 70.0
+    assert data["hard_check"][0]["item"] == "本科"
+    assert data["hard_check"][0]["type"] == "学历"
+
+
+def test_unknown_struct_shape_does_not_crash():
+    """完全对不上的结构返回 0 分，但不能抛异常。"""
+    data = score(RESUME, json.dumps({"foo": "bar"}, ensure_ascii=False))
+    assert data["total"] == 0.0
+    assert data["items"] == []
