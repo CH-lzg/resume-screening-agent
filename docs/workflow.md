@@ -36,6 +36,11 @@
 | 6 | 报告渲染 | 代码（Python3） | `scores_json` / `comment` | `report_md` | 模板填充，输出 markdown |
 | 7 | 结束 | 结束 | `report_md` | — | 只返回 `report_md` |
 
+> 代码节点的 `main()` 对入参名做了兼容：打分节点接受
+> `resume_text` / `resume_raw_text` / `output` 三种写法，渲染节点接受
+> `comment` / `missing_content`。画布上变量名不同也能取到值。
+> 改造已有工作流的完整步骤见 [`coze-checklist.md`](coze-checklist.md)。
+
 > 早期版本曾在「文档解析」和「代码打分」之间加过一个「简历事实抽取」LLM 节点，
 > 后经 10 次重复测试发现它是分数漂移的根因（见 `results/consistency_test.csv`），
 > 已移除，改为直接在 `resume_text` 上做匹配。
@@ -147,7 +152,7 @@ pip install pytest
 pytest code/ -v
 ```
 
-13 条用例覆盖四态判定、否定词窗口与跨行隔离、权重兜底、正则兜底、
+21 条用例覆盖四态判定、否定词窗口与跨行隔离、权重兜底、正则兜底、
 JSON 代码块清洗、硬性门槛与打分确定性。
 
 `code/render_node.py` 末尾带一段示例，直接运行可看渲染效果：

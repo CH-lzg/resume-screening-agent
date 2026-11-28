@@ -14,7 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from scoring_node import DEFAULT_WEIGHT, _regex_fallback, _weight_of, score
+from scoring_node import DEFAULT_WEIGHT, _pick, _regex_fallback, _weight_of, score
 
 RESUME = """实习经历：无
 熟悉 RAG 与向量库基础，做过检索增强问答
@@ -135,3 +135,31 @@ def test_json_code_fence_is_cleaned():
 def test_empty_resume_returns_error():
     assert "error" in score("", JD)
     assert "error" in score("   ", JD)
+
+
+def test_pick_accepts_alternate_param_names():
+    """Coze 画布上入参可能叫 resume_raw_text 或 output，main 要能兼容。"""
+    params = {"resume_raw_text": "简历正文", "jd_struct": "{}"}
+    assert _pick(params, "resume_text", "resume_raw_text", "output") == "简历正文"
+    assert _pick({"output": "PDF 文本"}, "resume_text", "resume_raw_text", "output") == "PDF 文本"
+
+
+def test_pick_skips_empty_values():
+    """空字符串 / None 要跳过，取下一个候选。"""
+    params = {"resume_text": "", "resume_raw_text": "正文"}
+    assert _pick(params, "resume_text", "resume_raw_text") == "正文"
+    assert _pick({"resume_text": None}, "resume_text", "resume_raw_text") is None
+
+
+def test_main_runs_with_alternate_names():
+    """整条 main 入口在变量改名后仍能产出 scores_json。"""
+    import asyncio
+
+    from scoring_node import main as scoring_main
+
+    class Args:
+        params = {"resume_raw_text": RESUME, "jd_struct": JD}
+
+    out = asyncio.run(scoring_main(Args()))
+    data = json.loads(out["scores_json"])
+    assert data["total"] > 0

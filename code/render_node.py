@@ -145,7 +145,9 @@ def render(scores_json, comment):
 
 async def main(args):
     params = getattr(args, "params", {}) or {}
-    report = render(params.get("scores_json"), params.get("comment"))
+    # 评语节点在不同画布上可能叫 comment，也可能直接叫 missing_content
+    comment = params.get("comment") or params.get("missing_content")
+    report = render(params.get("scores_json"), comment)
     return {"report_md": report}
 
 

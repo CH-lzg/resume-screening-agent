@@ -83,7 +83,7 @@ pip install pytest
 pytest code/ -v
 ```
 
-13 条用例覆盖四态判定、否定词窗口与跨行隔离、权重兜底、正则兜底、
+21 条用例覆盖四态判定、否定词窗口与跨行隔离、权重兜底、正则兜底、
 JSON 代码块清洗、硬性门槛与打分确定性。
 
 复现 `results/consistency_test.csv` 里的 v2 数据：
@@ -95,6 +95,7 @@ python code/run_consistency.py
 ## 复现
 
 1. 在扣子创建工作流，按 [`docs/workflow.md`](docs/workflow.md) 搭建 7 个节点
+   （改造已有工作流见 [`docs/coze-checklist.md`](docs/coze-checklist.md)）
 2. 导入 `prompts/02_jd_extract.md`、`prompts/03_comment.md` 两段提示词
    （`01_resume_extract.md` 已弃用，仅作历史记录保留）
 3. 两个代码节点分别粘贴 `code/scoring_node.py` 与 `code/render_node.py`

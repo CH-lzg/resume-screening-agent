@@ -222,11 +222,25 @@ def score(resume_text, jd_struct, score_card=None):
     }
 
 
+def _pick(params, *names):
+    """从多个候选变量名里取第一个非空值。
+
+    Coze 代码节点的入参名由画布上的连线决定，不同人搭出来的名字不一样
+    （resume_text / resume_raw_text / output）。这里做一次兼容，避免
+    因为变量名对不上而取到 None，直接返回「简历文本为空」。
+    """
+    for name in names:
+        value = params.get(name)
+        if value not in (None, "", [], {}):
+            return value
+    return None
+
+
 async def main(args):
     params = getattr(args, "params", {}) or {}
     result = score(
-        resume_text=params.get("resume_text"),
-        jd_struct=params.get("jd_struct"),
-        score_card=params.get("score_card"),
+        resume_text=_pick(params, "resume_text", "resume_raw_text", "output"),
+        jd_struct=_pick(params, "jd_struct"),
+        score_card=_pick(params, "score_card"),
     )
     return {"scores_json": json.dumps(result, ensure_ascii=False)}
