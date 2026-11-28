@@ -9,3 +9,13 @@ R07,v1,同一份简历,single_agent,45,-,
 R08,v1,同一份简历,single_agent,50,-,
 R09,v1,同一份简历,single_agent,50,-,
 R10,v1,同一份简历,single_agent,45,-,极差 25 分，判定不可用
+R11,v2,同一份简历,workflow_code,65.0,-,改为代码算分后首次运行（本地复现打分节点，非 Coze 端到端）
+R12,v2,同一份简历,workflow_code,65.0,-,
+R13,v2,同一份简历,workflow_code,65.0,-,
+R14,v2,同一份简历,workflow_code,65.0,-,
+R15,v2,同一份简历,workflow_code,65.0,-,
+R16,v2,同一份简历,workflow_code,65.0,-,
+R17,v2,同一份简历,workflow_code,65.0,-,
+R18,v2,同一份简历,workflow_code,65.0,-,
+R19,v2,同一份简历,workflow_code,65.0,-,
+R20,v2,同一份简历,workflow_code,65.0,-,10 次总分完全一致，极差 0

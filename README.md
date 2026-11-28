@@ -42,15 +42,31 @@
 那个「无」会被算进 RAG 的窗口，把写明会 RAG 的候选人判成「明确不具备」——
 修好漏判的同时引入误判，是这个规则最容易踩的坑。
 
+## 产物示例
+
+打分节点的 `scores_json` 输出——不含任何模型调用，同一输入恒定：
+
+![打分节点输出](docs/images/scoring.png)
+
+渲染后的评估报告：
+
+![评估报告](docs/images/report.png)
+
 ## 实测记录
 
-`results/consistency_test.csv` 记录了初版的 10 次重复测试：同一份简历、
-同一模型，总分在 35–60 之间波动（R01–R10），据此判定该版本不可用。
+`results/consistency_test.csv` 记录了两轮测试，同一份简历、同一份 JD：
+
+| 轮次 | 版本 | 模型 | 总分 | 极差 |
+|---|---|---|---|---|
+| R01–R10 | v1 | `single_agent`（单 Agent 自主规划） | 35–60 | 25 分，判定不可用 |
+| R11–R20 | v2 | `workflow_code`（打分节点） | 65.0（10 次全部相同） | 0 |
 
 定位到根因是上游 LLM 节点把简历抽成结构化事实时，每次输出的散文措辞不同，
 下游关键词匹配随之漂移。删除该节点、让打分代码直接读取简历原文后，
-分数变成了输入的确定函数：`code/test_scoring.py` 中的
-`test_score_is_deterministic` 断言同一输入连续 10 次结果逐字节相同。
+分数变成了输入的确定函数。
+
+v2 的十行数据可用 `python code/run_consistency.py` 复现；
+`code/test_scoring.py` 中的 `test_score_is_deterministic` 也在断言这一点。
 
 ## 已知局限
 
@@ -69,6 +85,12 @@ pytest code/ -v
 
 13 条用例覆盖四态判定、否定词窗口与跨行隔离、权重兜底、正则兜底、
 JSON 代码块清洗、硬性门槛与打分确定性。
+
+复现 `results/consistency_test.csv` 里的 v2 数据：
+
+```bash
+python code/run_consistency.py
+```
 
 ## 复现
 
