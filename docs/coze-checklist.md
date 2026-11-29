@@ -1,10 +1,10 @@
 # Coze 画布改造清单
 
-目标：把「简历打分」从大模型节点换成代码节点，补上「评语生成」，
+目标：把「简历打分」从大模型节点换成代码节点，清理画布上职责错位的多余节点，
 让分数由代码算——这样 README 里"分数确定、不由模型算"的结论才成立。
 
-改造前的画布有 9 个节点，其中 3 个是多余的/职责错位的；改造后仍是 9 个，
-但职责正确。
+改造前的画布有 9 个节点，其中 2 个是多余的；改造后 7 个，职责正确。
+评语生成是**可选扩展，本项目当前未接入**（见第 4 节）。
 
 ## 0. 先备份
 
@@ -17,69 +17,97 @@ Coze 右上角有版本历史。改造前先**发布一个版本**（或复制�
 |---|---|---|---|
 | 1 | 开始（`jd_text` / `score_card` / `resume_file`） | 不变 | — |
 | 2 | PDF_reader（`pdf_url` → `output`） | 不变 | — |
-| 3 | 选择器（`PDF_reader-output == Empty`） | 不变 | 保留，这是失败兜底 |
+| 3 | 选择器（`PDF_reader-output == Empty`） | 移除 | 失败由报告渲染兜底，见第 3 节 |
 | 4 | JD解析器（`input` / `score_card` → `jd_struct`） | 不变 | — |
-| 5 | **简历打分（大模型 豆包-2.0-lite）** | **代码打分（Python3）** | 换节点 |
-| 6 | 报告节点（未配置输入 → `out`） | 删除 或 改成评语生成 | 见第 4 步 |
-| 7 | 报告渲染（`scores_json` / `missing_content` → `report_markdown`） | 报告渲染（`scores_json` / `comment` → `report_md`） | 换代码 |
-| 8 | 变量聚合（Group1 / String） | 不变，改引用 | 见第 6 步 |
+| 5 | **简历打分（大模型 豆包-2.0-lite）** | **代码_1（Python3）** | 换节点 |
+| 6 | 报告节点（未配置输入 → `out`） | 删除 | 见第 3 节 |
+| 7 | 报告渲染（`scores_json` / `missing_content` → `report_markown`） | 报告渲染（`scores_json` → `report_markown`） | 换代码 |
+| 8 | 变量聚合（Group1 / String） | 不变，改引用 | 见第 6 节 |
 | 9 | 结束（→ `output`） | 不变 | — |
+
+改造后是 7 个节点：开始、PDF_reader、JD解析器、代码_1、报告渲染、变量聚合、结束。
 
 ## 2. 新建代码节点，替换「简历打分」
 
-1. 从右侧节点面板拖一个**代码**节点，命名 `代码打分`，语言选 Python3
-2. 配置输入参数（三个都要，名字照抄）：
+1. 从右侧节点面板拖一个**代码**节点，命名 `代码_1`，语言选 Python3
+2. 配置输入参数：
 
 | 参数名 | 类型 | 取值 |
 |---|---|---|
-| `resume_raw_text` | String | 引用 `PDF_reader.output` |
+| `input` | String | 引用 `PDF_reader.output` |
 | `jd_struct` | String | 引用 `JD解析器.jd_struct` |
-| `score_card` | String | 引用 `开始.score_card` |
 
-3. 输出参数：`scores_json`，类型 String
+`score_card` 也可以再接一条 `开始.score_card`，接了就以用户传入的评分卡为准；
+不接则直接用 `JD解析器` 从 JD 里抽出来的结构。
+
+3. 输出参数：`scores_json`，类型 String（其余 `key0/key1/...` 删掉）
 4. 代码框里**全选删除**，粘贴 `code/scoring_node.py` 的全文
 
-代码里的 `main()` 已兼容 `resume_text` / `resume_raw_text` / `output` 三种入参名，
-变量名不完全一致也能取到值。
+代码里的 `main()` 用 `_pick()` 兼容 `resume_text` / `resume_raw_text` / `output` /
+`input` 几种入参名，变量名不完全一致也能取到值。
 
 5. 删掉原来的大模型「简历打分」节点
 6. 连线：
 
 ```
-JD解析器.jd_struct   → 代码打分.jd_struct
-PDF_reader.output    → 代码打分.resume_raw_text
-开始.score_card      → 代码打分.score_card
-代码打分.scores_json → 报告渲染.scores_json
+开始.jd_text          → JD解析器.input        （若失联需重连，否则 jd_struct 无来源）
+开始.score_card       → JD解析器.score_card
+JD解析器.jd_struct    → 代码_1.jd_struct
+PDF_reader.output     → 代码_1.input
+代码_1.scores_json    → 报告渲染.scores_json
 ```
 
-## 3. 处理空的「报告节点」
+> 顺序很重要：Coze 的引用菜单只列出**已经有连线**的上游节点。先把线拉出来，
+> 节点的输入引用里才会出现对应变量。直接点引用图标只会看到「用户变量/应用变量/
+> 系统变量」这几个全局项。
 
-那个节点输入是"未配置输入"、输出 `out`，等于白跑一遍。二选一：
+## 3. 删掉两个多余节点
 
-- **删掉**：如果它没有实际作用
-- **改成评语生成**（推荐，见下一步）
+**「报告节点」**：输入是"未配置输入"、输出 `out`，等于白跑一遍。更麻烦的是它没有
+输入、代码里硬编码返回「解析失败，请检查 PDF 文件…」，而这个返回值永远非空。
+如果「变量聚合」把它排在报告渲染前面，最终输出永远是那句失败文案，真正的报告
+被整个丢弃。**直接删掉它**，并清掉变量聚合里对它的引用。
 
-## 4. 新建「评语生成」（如果第 3 步选择改造）
+**「选择器」**：它只判断 `PDF_reader.output` 是否为空。留着会让「否则」分支和
+`PDF_reader` 形成并行通路，Coze 会报「连线不允许并行线路互相交叉、成环」。
+本项目已删除它——PDF 解析失败的情况由渲染节点兜底（拿不到 `total` 就输出
+「本次解析出错，请确认简历为文字版 PDF」）。若确实需要提前拦截，改成在
+`开始` 之后串一个条件分支，不要挂在并行线上。
+
+## 4. 评语生成（可选，本项目未接入）
+
+想让报告多一段 HR 可直接读的评语，再加这一步；不加也不影响交付。
 
 1. 大模型节点，命名 `评语生成`
 2. 模型选豆包（与 JD 解析器同款即可），temperature 设 **0.3**
-3. 输入：**只挂** `scores_json`，引用 `代码打分.scores_json`
+3. 输入：**只挂** `scores_json`，引用 `代码_1.scores_json`
    —— 不要挂简历原文，挂了模型就会二次编造
 4. 系统提示词：粘贴 `prompts/03_comment.md` 里「## 系统提示词」下的全部内容
-5. 输出：`comment`
+5. 输出：`comment`，再把它接到 `报告渲染.comment`
+
+代价是多一次模型调用（约 3–5 s、数百 tokens）。这也是「工作流直跑 6 s / 994 tokens」
+与「经智能体端到端 21.3 s / 8,601 tokens」之间的差距不该被混淆的原因之一。
 
 ## 5. 替换「报告渲染」的代码
 
 1. 代码节点，语言 Python3
-2. 输入参数：`scores_json`（引用 `代码打分.scores_json`）、`comment`（引用 `评语生成.comment`）
-   —— 原来接的 `missing_content` 可以留着，代码也兼容
-3. 输出参数：**`report_md`**（注意：不再是 `report_markdown`）
+2. 输入参数：`scores_json`（引用 `代码_1.scores_json`）
+   —— 接了评语节点就再加 `comment`（引用 `评语生成.comment`），没接就不加，
+   代码对 `comment` / `missing_content` 都兼容
+3. 输出参数：`report_markown`（沿用画布现有名字，不用改）
 4. 代码框粘贴 `code/render_node.py` 全文
 
-## 6. 改变量聚合的引用
+`main()` 同时返回 `report_md` 与 `report_markown` 两个键，所以输出变量叫哪个都能
+取到正文。早期画布把 `report_md` 拼成了 `report_markown`，少一个字母就是空报告——
+与其去改画布，不如让代码两个都返回。
 
-打开「变量聚合」节点，把 Group1 里的 `report_markdown` 改成 `report_md`
-（第 5 步改了代码节点的输出名，这里必须跟着改，否则结束节点拿到空值）。
+## 6. 检查变量聚合的引用
+
+打开「变量聚合」节点，确认 Group1 引用的就是 `报告渲染.report_markown`，
+没有对已删除节点的失效引用（删掉节点后这里容易出现红色「未定义」行，
+选中那一行删掉即可）。
+
+变量聚合只有一个分组，作用只是给结束节点一个稳定的引用点，也可以省掉直接连结束。
 
 ## 7. 验证
 
@@ -87,20 +115,27 @@ PDF_reader.output    → 代码打分.resume_raw_text
 
 | 检查项 | 期望 |
 |---|---|
-| `代码打分.scores_json` | 是个 JSON 字符串，`total` 是数字 |
+| `代码_1.scores_json` | 是个 JSON 字符串，`total` 是数字 |
 | `items` 长度 | 等于评分卡里 capabilities + bonus 的项数 |
-| `报告渲染.report_md` | 有完整的 markdown，含"结论：通过/未通过" |
+| 两个代码节点的 Token | **0**，耗时接近 0.00 s（不调模型才有这个结果） |
+| `报告渲染.report_markown` | 有完整的 markdown，含"结论：通过/未通过" |
 | 结束节点输出 | 渲染后的完整报告 |
+
+整条链路跑一次应在 6 s / 1000 tokens 上下，其中 JD 解析占绝大部分。
+如果耗时明显偏高或代码节点出现 token 消耗，说明还有模型在参与算分。
 
 ## 8. 常见报错
 
 | 现象 | 原因 |
 |---|---|
-| `简历文本为空，请确认上传的是文字版 PDF` | PDF_reader 没解出文字（扫描件），或 `resume_raw_text` 没接上 |
+| `简历文本为空，请确认上传的是文字版 PDF` | PDF_reader 没解出文字（扫描件），或 `代码_1.input` 没接上 |
 | 报告里出现 `0/0` | 评分卡某项缺 `weight`（代码已兜底成 10，正常不该出现） |
-| 报告为空 / 只有标题 | `scores_json` 没接到，或变量聚合的 `report_md` 引用没改 |
+| 报告为空 / 只有标题 | `scores_json` 没接到，或变量聚合的引用指向了已删除节点 |
+| 最终输出固定是「解析失败，请检查 PDF 文件」 | 变量聚合里还留着旧的「报告节点」，它永远非空，必须删掉 |
 | 分数每次都不一样 | 说明还在用大模型打分，第 2 步没生效 |
-| 报告里出现"不具备""缺乏" | 评语节点提示词没贴全，`03_comment.md` 里明确禁止这些词 |
+| 连线报「并行线路互相交叉、成环」 | 「选择器」还在，或 `代码_1` 位置偏左导致连线斜穿，见第 3 节 |
+| `the input 'jd_struct' is invalid because it originates from an unconnected node` | 删节点时把 `JD解析器` 的上游线断了，从「开始」重新拉一条到 `JD解析器.input` |
+| 报告里出现"不具备""缺乏" | 只在接了评语节点时出现，说明 `03_comment.md` 提示词没贴全 |
 
 ## 9. 改造完成后的自检
 
@@ -108,7 +143,7 @@ PDF_reader.output    → 代码打分.resume_raw_text
 
 ```bash
 pip install pytest
-pytest code/ -v      # 21 条用例应全部通过
+pytest code/ -v      # 27 条用例应全部通过（打分 21 + 渲染 6）
 ```
 
 然后在 Coze 里连续试运行 3 次，观察 `total` 是否完全相同。
