@@ -2,48 +2,60 @@
 
 > 平台：扣子（Coze）工作流
 > 入参：`jd_text`（必填）、`resume_file`（必填）、`score_card`（选填，为空时使用默认评分卡）
-> 出参：`report_md`（markdown 文本）
+> 出参：`report_markown`（markdown 文本；代码同时返回 `report_md`，见第 2 节说明）
 
 ## 1. 整体流程
 
     开始
-     ├─ resume_file → 文档解析 ───────────┐
-     └─ jd_text     → JD 要求抽取 ────────┤
+     ├─ resume_file → PDF_reader ─────────┐
+     └─ jd_text     → JD解析器 ───────────┤
                                           ↓
-                                     代码打分
+                                      代码_1（打分）
                                           ↓
-                                     评语生成
+                                       报告渲染
                                           ↓
-                                     报告渲染
+                                       变量聚合
                                           ↓
-                                        结束
+                                         结束
 
-三个设计约束：
+两条设计约束：
 
-1. **文档解析与 JD 抽取并行**，两者互不依赖，串行会平白多花一次等待
-2. **分数只在「代码打分」节点产生**，任何 LLM 节点都不输出数字分数
-3. **「评语生成」只接收分数与证据，不接收简历原文**，防止模型二次推断
+1. **PDF 解析与 JD 解析并行**，两者互不依赖，串行会平白多花一次等待
+2. **分数只在「代码_1」节点产生**，任何 LLM 节点都不输出数字分数
+
+评语生成（大模型）是**可选扩展，当前画布未接入**。报告本身已包含结论、
+硬性门槛和逐项明细，接入评语会多一次模型调用；需要时按
+[`coze-checklist.md`](coze-checklist.md) 第 4 节接入即可，代码已兼容。
 
 ## 2. 节点清单
 
 | # | 节点 | 类型 | 输入 | 输出 | 关键配置 |
 |---|---|---|---|---|---|
 | 1 | 开始 | 开始 | — | `jd_text` / `resume_file` / `score_card` | `score_card` 选填 |
-| 2 | 文档解析 | 插件 | `resume_file` | `resume_text` | 输出为空时走失败分支 |
-| 3 | JD 要求抽取 | 大模型 | `jd_text` | `jd_struct` | temperature=0，输出 JSON |
-| 4 | 代码打分 | 代码（Python3） | `resume_text` / `jd_struct` / `score_card` | `scores_json` | 不调用任何模型 |
-| 5 | 评语生成 | 大模型 | `scores_json` | `comment` | temperature=0.3，禁止传入 `resume_text` |
-| 6 | 报告渲染 | 代码（Python3） | `scores_json` / `comment` | `report_md` | 模板填充，输出 markdown |
-| 7 | 结束 | 结束 | `report_md` | — | 只返回 `report_md` |
+| 2 | PDF_reader | 插件 | `pdfUrl`（= `resume_file`） | `output` | 输出为空时走失败分支 |
+| 3 | JD解析器 | 大模型 | `input`（= `jd_text`）/ `score_card` | `jd_struct` | temperature=0，输出 JSON |
+| 4 | 代码_1 | 代码（Python3） | `input` / `jd_struct` | `scores_json` | 不调用任何模型 |
+| 5 | 报告渲染 | 代码（Python3） | `scores_json` | `report_markown` | 模板填充，输出 markdown |
+| 6 | 变量聚合 | 变量聚合 | `report_markown` | `report_markown` | 单分组直传 |
+| 7 | 结束 | 结束 | `report_markown` | `output` | 返回文本 |
 
 > 代码节点的 `main()` 对入参名做了兼容：打分节点接受
-> `resume_text` / `resume_raw_text` / `output` 三种写法，渲染节点接受
+> `resume_text` / `resume_raw_text` / `output` / `input` 四种写法，渲染节点接受
 > `comment` / `missing_content`。画布上变量名不同也能取到值。
 > 改造已有工作流的完整步骤见 [`coze-checklist.md`](coze-checklist.md)。
 
-> 早期版本曾在「文档解析」和「代码打分」之间加过一个「简历事实抽取」LLM 节点，
+> **关于输出变量名**：画布上「报告渲染」的输出沿用了早期拼写 `report_markown`，
+> 少了字母 `d`。代码对 `report_md` 和 `report_markown` 两个键都返回，所以沿用旧名
+> 也能取到正文。变量聚合只有一个分组，作用只是给结束节点一个稳定的引用点，
+> 也可以省掉直接连结束。
+
+> **关于并行与连线**：`PDF_reader.output` 与 `JD解析器.jd_struct` 分别进 `代码_1`
+> 的 `input` / `jd_struct`，两条线互不依赖，可以并行。画布不允许并行线路交叉或成环，
+> 排布时把 `代码_1` 放在两个上游节点的正右侧，连线才不会斜穿。
+
+> 早期版本曾在「PDF_reader」和「代码_1」之间加过一个「简历事实抽取」LLM 节点，
 > 后经 10 次重复测试发现它是分数漂移的根因（见 `results/consistency_test.csv`），
-> 已移除，改为直接在 `resume_text` 上做匹配。
+> 已移除，改为直接在简历原文上做匹配。
 
 ## 3. 数据契约
 
@@ -129,19 +141,21 @@
 
 ## 5. 失败兜底
 
-- 文档解析输出为空 → 直接跳结束节点，返回「简历解析失败，请上传文字版 PDF」，
+- `PDF_reader` 输出为空 → 直接跳结束节点，返回「简历解析失败，请上传文字版 PDF」，
   **不要让空文本进入后续节点**，否则模型会编造内容
-- `jd_struct` 解析失败（模型输出非预期格式）→ 正则兜底；仍失败则返回解析错误，
-  不要用默认评分卡静默继续
+- `jd_struct` 解析失败（模型输出非预期格式）→ 先剥掉 ```json 包裹再解析，
+  仍失败则退回正则从半结构化文本里抽能力项；两种都失败才判为空结构，
+  此时所有能力项得 0 分但不会抛异常
 
 ## 6. 复现步骤
 
 1. 在扣子新建工作流，按第 2 节表格搭建 7 个节点
-2. 将 `prompts/02_jd_extract.md`、`prompts/03_comment.md` 两段提示词分别填入
-   两个大模型节点（`01_resume_extract.md` 已弃用，仅作历史记录保留）
+2. 将 `prompts/02_jd_extract.md` 填进 `JD解析器`
+   （`03_comment.md` 属于可选的评语节点，当前画布未接入；
+   `01_resume_extract.md` 已弃用，仅作历史记录保留）
 3. 将 `code/scoring_node.py` 与 `code/render_node.py` 粘贴进两个代码节点
 4. 用 `sample/score_card_template.json` 作为默认评分卡调试
-5. 发布后可从「智能体」入口调用
+5. 发布后可从「智能体」入口调用；此时智能体端到端会比工作流直跑多一次调用
 
 ## 7. 验证代码节点
 
@@ -152,8 +166,9 @@ pip install pytest
 pytest code/ -v
 ```
 
-21 条用例覆盖四态判定、否定词窗口与跨行隔离、权重兜底、正则兜底、
-JSON 代码块清洗、硬性门槛与打分确定性。
+27 条用例（打分 21 条 + 渲染 6 条）覆盖四态判定、否定词窗口与跨行隔离、
+权重兜底、正则兜底、JSON 代码块清洗、LLM 输出键名漂移、渲染表格转义与
+硬性门槛、打分确定性。
 
 `code/render_node.py` 末尾带一段示例，直接运行可看渲染效果：
 
